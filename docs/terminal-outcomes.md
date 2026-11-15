@@ -46,7 +46,10 @@ is SIGINT (Ctrl-C) or SIGTERM; on Windows, Ctrl-C or Ctrl-Break:
   partial results.
 
 A second interrupt exits at once with status 130 and leaves the reports as
-incomplete markers with their journal for reconciliation.
+incomplete markers with their journal for reconciliation. On Linux and macOS it
+first ends the process group of every process and JavaScript worker the runs
+started, so none outlives the invocation; on Windows each worker's Job Object
+ends it as the CLI exits.
 
 Every platform behaves the same way ([D12](decisions.md#d12-platform-parity)).
 On Windows, other console events, such as closing the console window or logging
@@ -84,6 +87,13 @@ each line is written with a single write as the event happens:
 
 The journal is removed once the final report is published. An invocation that
 stops before any run started removes it too.
+
+The journal survives an operating-system crash as well as a killed process. Its
+header is synced to disk as it is created, with, on Unix, its name in its
+directory, and each `started` line is synced before its run goes on, so every
+run that began is still known to have. Other lines are not synced: a crash can
+lose a run's record, and reconciliation then reports that run as interrupted,
+never as passing. A journal that cannot be synced is a write failure, below.
 
 If the process is killed or crashes, the reports stay incomplete markers and the
 journal remains. Botwork then refuses to start another invocation with the same

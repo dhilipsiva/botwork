@@ -51,11 +51,27 @@ pub(super) struct ActiveRun {
 }
 
 impl ActiveRun {
-    pub(super) fn finish(self, result: EvaluationResult<Literal>) -> RunResult {
+    /// Wait for the workers the run left unresolved; see
+    /// [`Context::settle_workers_blocking`].
+    pub(super) fn settle_blocking(&self) -> Option<Diagnostic> {
+        self.context.settle_workers_blocking()
+    }
+
+    /// As [`ActiveRun::settle_blocking`], waiting on a blocking thread.
+    pub(super) async fn settle(&self) -> Option<Diagnostic> {
+        self.context.settle_workers().await
+    }
+
+    pub(super) fn finish(
+        self,
+        result: EvaluationResult<Literal>,
+        unsettled: Option<Diagnostic>,
+    ) -> RunResult {
         let result = self
             .context
             .after_evaluation(result)
             .map_err(|error| self.context.runtime_diagnostic(error, None, false));
+        let result = workers::with_unsettled(result, unsettled, self.context.budget.as_ref());
         let steps = self.context.budget.as_ref().map_or(0, RunBudget::used);
         let (result, variables, snapshot_error) =
             self.context.finish_result(result, &self.result_limits);
@@ -219,7 +235,8 @@ impl Engine {
                 .await
             }
         };
-        active.finish(result)
+        let unsettled = active.settle().await;
+        active.finish(result, unsettled)
     }
 
     async fn prepare_async(&self, mut pending: PendingRun) -> (ActiveRun, EvaluationResult<()>) {

@@ -79,13 +79,18 @@ and normal leader exit trigger group termination and direct-child reaping. A pro
 which deliberately escapes that group is outside this guarantee. For stronger tree
 or host-death isolation, hosts can use the separate
 [guardian/namespace worker APIs](isolated-workers.md). The statements do not expose
-background handles or guarantee successful cleanup after host termination.
+background handles. A CLI that exits on a second interrupt ends every running
+statement's process group first, and on Windows each Job Object ends with the CLI;
+a host killed outright or crashing on Linux or macOS leaves them running, unless
+it used those APIs.
 
 Cleanup can outlive its observation allowance when an OS operation stalls. The call
 then returns an error, never a successful partial result; the supervisor retains its
 capacity and budget leases until ownership is resolved. Unverified ownership keeps
 its slot quarantined. The allowance bounds observation, not OS scheduling or all
 wall-clock execution. No process handle or partial capture is returned on errors.
+The run waits for such a process once more as it ends, and fails naming it if it
+is still unresolved then ([run end](shutdown.md#run-end)).
 
 Before copying command data or launching, admission checks:
 
